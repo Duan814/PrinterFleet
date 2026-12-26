@@ -14,7 +14,8 @@
       <a class="brand" href="/" aria-label="PrinterFleet home"><span class="brand-mark">P</span><span>Printer<span class="brand-light">Fleet</span></span></a>
       <div class="rail-label">WORKSPACE</div>
       <a class="nav active" href="#printers"><span class="nav-icon">▦</span>Printers</a>
-      <a class="nav disabled" href="#queue" aria-disabled="true"><span class="nav-icon">◷</span>Queue <small>Later</small></a>
+      <a class="nav" href="#library"><span class="nav-icon">LIB</span>File library</a>
+      <a class="nav" href="#queue"><span class="nav-icon">JOB</span>Print queue</a>
       <div class="rail-footer"><span class="local-dot"></span>Running on this PC</div>
     </aside>
 
@@ -42,9 +43,19 @@
         <button class="primary-button" id="first-printer" type="button">Set up a printer</button>
       </section>
       <section id="printer-list" class="printer-list" aria-label="Configured printers"></section>
+      <section class="workspace-section" id="library">
+        <div class="section-heading"><div><h2>File library</h2><p>Keep STL models and sliced G-code on this PC.</p></div><label class="primary-button upload-button" for="library-upload">Add files<input id="library-upload" type="file" accept=".stl,.gcode,.gco,.gc" multiple hidden></label></div>
+        <div id="library-message" class="app-message" role="status" hidden></div>
+        <div id="library-list" class="file-list"></div>
+      </section>
+
+      <section class="workspace-section" id="queue">
+        <div class="section-heading"><div><h2>Print queue</h2><p>Queue sliced G-code, then choose when to send it to a printer.</p></div></div>
+        <div id="queue-list" class="queue-list"></div>
+      </section>
 
       <section class="next-card">
-        <div class="next-icon">↗</div><div><strong>More printers, one workspace</strong><p>Each printer system connects through its own adapter, so other types can be added over time.</p></div><span class="phase-tag">OCTOPRINT FIRST</span>
+        <div class="next-icon">STL</div><div><strong>STL slicing happens in your slicer</strong><p>PrinterFleet stores STL models and sends sliced G-code to OctoPrint. Slicing inside PrinterFleet can come later.</p></div><span class="phase-tag">LOCAL FILES</span>
       </section>
       <footer class="page-footer">PrinterFleet <span>·</span> Local printer monitoring</footer>
     </main>

@@ -1,6 +1,7 @@
 const byId = (id) => document.getElementById(id);
 const printerDialog = byId("printer-dialog");
 let printerCount = 0;
+let configuredPrinters = [];
 
 const formatDuration = (seconds) => {
   if (!Number.isFinite(seconds) || seconds < 0) return "—";
@@ -110,6 +111,7 @@ async function loadPrinters() {
     const list = byId("printer-list");
     list.replaceChildren(...(data.printers || []).map(createPrinterCard));
     printerCount = (data.printers || []).length;
+    configuredPrinters = (data.printers || []).map(({ id, name }) => ({ id, name }));
     byId("empty-state").hidden = printerCount > 0;
     byId("last-checked").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     if (data.warning) setAppMessage(data.warning, true);
@@ -119,6 +121,121 @@ async function loadPrinters() {
     setAppMessage("PrinterFleet could not load its saved printer list.", true);
     return printerCount;
   }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isGcode(file) {
+  return [".gcode", ".gco", ".gc"].includes(file.extension);
+}
+
+async function apiJson(url, options = {}) {
+  const response = await fetch(url, options);
+  let data;
+  try { data = await response.json(); } catch { throw new Error("PrinterFleet returned an unreadable response. Restart the current app server and try again."); }
+  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+  return data;
+}
+
+async function loadLibrary() {
+  const list = byId("library-list");
+  try {
+    const { files } = await apiJson("/api/library", { cache: "no-store" });
+    if (!files.length) {
+      list.replaceChildren(node("div", "list-empty", "No files yet. Add STL models or sliced G-code to build your library."));
+      return;
+    }
+    list.replaceChildren(...files.map((file) => {
+      const row = node("article", "file-row");
+      const info = node("div", "file-info");
+      info.append(node("span", "file-type", file.extension.replace(".", "").toUpperCase()), node("strong", "file-name", file.name), node("small", "file-meta", `${formatBytes(file.size)} · Added ${new Date(file.addedAt).toLocaleDateString()}`));
+      row.append(info);
+      if (isGcode(file)) {
+        if (!configuredPrinters.length) row.append(node("span", "subtle-note", "Add a printer to queue"));
+        else {
+          const actions = node("div", "file-actions");
+          const select = document.createElement("select");
+          select.className = "printer-select";
+          for (const printer of configuredPrinters) {
+            const option = document.createElement("option"); option.value = printer.id; option.textContent = printer.name; select.append(option);
+          }
+          const queue = node("button", "quiet-button", "Queue print"); queue.type = "button";
+          queue.addEventListener("click", () => enqueueFile(file, select.value, queue));
+          actions.append(select, queue); row.append(actions);
+        }
+      } else row.append(node("span", "subtle-note", "STL · slice in your slicer before printing"));
+      const remove = node("button", "remove-button", "Remove"); remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try { await apiJson(`/api/library/${encodeURIComponent(file.id)}`, { method: "DELETE" }); await loadLibrary(); }
+        catch (error) { setLibraryMessage(error.message, true); }
+      });
+      row.append(remove);
+      return row;
+    }));
+  } catch (error) { setLibraryMessage(error.message, true); }
+}
+
+function setLibraryMessage(text, isError = false) {
+  const message = byId("library-message");
+  message.hidden = !text; message.textContent = text || ""; message.classList.toggle("error", isError);
+}
+
+async function uploadLibraryFiles(files) {
+  if (!files.length) return;
+  const input = byId("library-upload");
+  input.disabled = true;
+  setLibraryMessage(`Adding ${files.length} file${files.length === 1 ? "" : "s"} to the local library…`);
+  try {
+    for (const file of files) {
+      const form = new FormData(); form.set("file", file, file.name);
+      await apiJson("/api/library", { method: "POST", body: form });
+    }
+    setLibraryMessage(`${files.length} file${files.length === 1 ? "" : "s"} added to the library.`);
+    await loadLibrary();
+  } catch (error) { setLibraryMessage(error.message, true); }
+  finally { input.value = ""; input.disabled = false; }
+}
+
+async function enqueueFile(file, printerId, button) {
+  button.disabled = true;
+  try {
+    await apiJson("/api/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: file.id, printerId }) });
+    await loadQueue();
+    byId("queue").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) { setLibraryMessage(error.message, true); }
+  finally { button.disabled = false; }
+}
+
+async function loadQueue() {
+  const list = byId("queue-list");
+  try {
+    const { jobs } = await apiJson("/api/queue", { cache: "no-store" });
+    if (!jobs.length) { list.replaceChildren(node("div", "list-empty", "No print jobs queued. Add a G-code file from the library.")); return; }
+    list.replaceChildren(...jobs.map((job) => {
+      const row = node("article", "queue-row");
+      const info = node("div", "file-info");
+      info.append(node("strong", "file-name", job.fileName), node("small", "file-meta", `${job.printerName} · Added ${new Date(job.addedAt).toLocaleString()}`));
+      const state = node("span", `queue-state ${job.state === "started" ? "sent" : ""}`, job.state === "started" ? "Sent to OctoPrint" : "Queued");
+      row.append(info, state);
+      if (job.state !== "started") {
+        const start = node("button", "primary-button", "Start print"); start.type = "button";
+        start.addEventListener("click", async () => {
+          if (!window.confirm(`Upload ${job.fileName} to ${job.printerName} and start printing now?`)) return;
+          start.disabled = true; start.textContent = "Sending…";
+          try { await apiJson(`/api/queue/${encodeURIComponent(job.id)}/start`, { method: "POST" }); await loadQueue(); await loadPrinters(); }
+          catch (error) { setAppMessage(error.message, true); start.disabled = false; start.textContent = "Start print"; }
+        });
+        row.append(start);
+      }
+      const remove = node("button", "remove-button", "Remove"); remove.type = "button";
+      remove.addEventListener("click", async () => { await apiJson(`/api/queue/${encodeURIComponent(job.id)}`, { method: "DELETE" }); await loadQueue(); });
+      row.append(remove);
+      return row;
+    }));
+  } catch (error) { list.replaceChildren(node("div", "list-empty", error.message)); }
 }
 
 function showSetup() {
@@ -154,6 +271,7 @@ async function savePrinter(event) {
     form.reset();
     printerDialog.close();
     await loadPrinters();
+    await loadLibrary();
   } catch (error) {
     message.hidden = false;
     message.textContent = error.message;
@@ -169,6 +287,7 @@ async function removePrinter(id, name) {
   const data = await response.json();
   if (!response.ok) return setAppMessage(data.error || "Printer could not be removed.", true);
   await loadPrinters();
+  await loadLibrary();
 }
 
 function renderUpdates(info) {
@@ -253,8 +372,11 @@ byId("cancel-dialog").addEventListener("click", () => printerDialog.close());
 byId("printer-form").addEventListener("submit", savePrinter);
 byId("check-updates").addEventListener("click", checkUpdates);
 byId("apply-update").addEventListener("click", applyUpdate);
+byId("library-upload").addEventListener("change", (event) => uploadLibraryFiles([...event.currentTarget.files]));
 
 loadPrinters().then((count) => {
+  void loadLibrary();
+  void loadQueue();
   if (count === 0) showSetup();
 });
 loadUpdates();

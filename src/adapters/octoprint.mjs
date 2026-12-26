@@ -14,6 +14,29 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
     return response.json();
   }
 
+  async function uploadAndPrint(filename, bytes, contentType) {
+    const form = new FormData();
+    form.set("file", new Blob([bytes], { type: contentType }), filename);
+    form.set("select", "true");
+    form.set("print", "true");
+    const response = await fetch(`${root}/api/files/local`, {
+      method: "POST",
+      headers: { "X-Api-Key": apiKey, Accept: "application/json" },
+      body: form,
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!response.ok) {
+      const error = new Error(`OctoPrint could not start the file (HTTP ${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    const result = await response.json();
+    if (result.effectivePrint === false || result.files?.local?.print === false) {
+      throw new Error("OctoPrint received the file but did not start it. Check printer readiness and file permissions.");
+    }
+    return result;
+  }
+
   return {
     type: "octoprint",
     async probe() {
@@ -48,5 +71,6 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
         },
       };
     },
+    uploadAndPrint,
   };
 }

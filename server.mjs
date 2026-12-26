@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { createOctoPrintAdapter } from "./src/adapters/octoprint.mjs";
+import { addLibraryFile, getLibraryFile, listLibrary, listQueue, removeLibraryFile, saveQueue } from "./src/library-store.mjs";
 import { loadPrinters, savePrinters } from "./src/settings-store.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -183,6 +185,45 @@ async function getPrinterStatuses() {
   return results;
 }
 
+async function addQueueItem(body) {
+  const [file, printer] = await Promise.all([
+    getLibraryFile(String(body.fileId || "")),
+    Promise.resolve(printers.find((item) => item.id === String(body.printerId || ""))),
+  ]);
+  if (!file) throw new Error("Choose a file that is still in the library.");
+  if (![".gcode", ".gco", ".gc"].includes(file.extension)) throw new Error("Only G-code files can be added as print jobs. STL files need to be sliced first.");
+  if (!printer) throw new Error("Choose a configured printer for this job.");
+  const queue = await listQueue();
+  const item = { id: randomUUID(), fileId: file.id, fileName: file.name, printerId: printer.id, printerName: printer.name, state: "queued", addedAt: new Date().toISOString(), startedAt: null, error: null };
+  queue.push(item);
+  await saveQueue(queue);
+  return item;
+}
+
+async function startQueueItem(id) {
+  const queue = await listQueue();
+  const item = queue.find((entry) => entry.id === id);
+  if (!item) throw new Error("Print job was not found.");
+  const printer = printers.find((entry) => entry.id === item.printerId);
+  if (!printer) throw new Error("The selected printer is no longer configured.");
+  const file = await getLibraryFile(item.fileId);
+  if (!file || ![".gcode", ".gco", ".gc"].includes(file.extension)) throw new Error("The G-code file is no longer available in the library.");
+  const snapshot = await adapterFor(printer).getStatus();
+  const flags = snapshot.printer.flags || [];
+  if (flags.includes("printing") || flags.includes("paused")) throw new Error(`${printer.name} already has an active print. Wait for it to finish before starting another job.`);
+  if (!flags.includes("operational")) throw new Error(`${printer.name} is not operational and ready to print.`);
+  try {
+    await adapterFor(printer).uploadAndPrint(file.name, file.bytes, "application/octet-stream");
+  } catch (error) {
+    if (error.status === 409) throw new Error(`${printer.name} refused the job because it is busy or not ready.`);
+    if (error.status === 401 || error.status === 403) throw new Error(`${printer.name} rejected the API key while starting the print.`);
+    throw new Error(error.message || "OctoPrint could not start the job.");
+  }
+  const updated = { ...item, state: "started", startedAt: new Date().toISOString(), error: null };
+  await saveQueue(queue.map((entry) => entry.id === id ? updated : entry));
+  return updated;
+}
+
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
@@ -203,6 +244,42 @@ const server = createServer(async (request, response) => {
     if (request.method === "POST" && url.pathname === "/api/printers") {
       const body = await readJson(request);
       return sendJson(response, 201, { printer: await addPrinter(body) });
+    }
+    if (request.method === "GET" && url.pathname === "/api/library") {
+      return sendJson(response, 200, { files: await listLibrary() });
+    }
+    if (request.method === "POST" && url.pathname === "/api/library") {
+      const length = Number(request.headers["content-length"] || 0);
+      if (length > 513 * 1024 * 1024) return sendJson(response, 413, { error: "Files must be 512 MB or smaller." });
+      const form = await new Request(`http://${host}:${port}${url.pathname}`, { method: "POST", headers: request.headers, body: Readable.toWeb(request), duplex: "half" }).formData();
+      const file = form.get("file");
+      if (!(file instanceof File)) return sendJson(response, 400, { error: "Choose an STL or G-code file to add." });
+      if (file.size > 512 * 1024 * 1024) return sendJson(response, 413, { error: "Files must be 512 MB or smaller." });
+      const saved = await addLibraryFile(file.name, Buffer.from(await file.arrayBuffer()));
+      return sendJson(response, 201, { file: saved });
+    }
+    const libraryDelete = url.pathname.match(/^\/api\/library\/([\w-]+)$/);
+    if (request.method === "DELETE" && libraryDelete) {
+      const queue = await listQueue();
+      if (queue.some((item) => item.fileId === libraryDelete[1])) return sendJson(response, 409, { error: "Remove or finish queued jobs for this file before deleting it." });
+      if (!(await removeLibraryFile(libraryDelete[1]))) return sendJson(response, 404, { error: "Library file was not found." });
+      return sendJson(response, 200, { removed: true });
+    }
+    if (request.method === "GET" && url.pathname === "/api/queue") {
+      return sendJson(response, 200, { jobs: await listQueue(), printers: printers.map(({ id, name }) => ({ id, name })) });
+    }
+    if (request.method === "POST" && url.pathname === "/api/queue") {
+      return sendJson(response, 201, { job: await addQueueItem(await readJson(request)) });
+    }
+    const queueMatch = url.pathname.match(/^\/api\/queue\/([\w-]+)(?:\/(start))?$/);
+    if (request.method === "POST" && queueMatch?.[2] === "start") {
+      return sendJson(response, 200, { job: await startQueueItem(queueMatch[1]) });
+    }
+    if (request.method === "DELETE" && queueMatch && !queueMatch[2]) {
+      const queue = await listQueue();
+      if (!queue.some((item) => item.id === queueMatch[1])) return sendJson(response, 404, { error: "Queue item was not found." });
+      await saveQueue(queue.filter((item) => item.id !== queueMatch[1]));
+      return sendJson(response, 200, { removed: true });
     }
     const deleteMatch = url.pathname.match(/^\/api\/printers\/([\w-]+)$/);
     if (request.method === "DELETE" && deleteMatch) {
