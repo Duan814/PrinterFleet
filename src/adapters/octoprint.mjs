@@ -45,6 +45,7 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
     async getStatus() {
       const [printer, job] = await Promise.all([get("/api/printer"), get("/api/job")]);
       const state = printer.state || {};
+      const rawFlags = state.flags && typeof state.flags === "object" ? state.flags : state;
       const temperatures = printer.temperature || {};
       const progress = job.progress || {};
 
@@ -57,7 +58,7 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
           adapter: "OctoPrint",
           address: root,
           state: state.text || "Unknown",
-          flags: Object.keys(state).filter((key) => state[key] === true),
+          flags: Object.keys(rawFlags).filter((key) => rawFlags[key] === true),
           temperatures: {
             nozzle: temperatures.tool0 || null,
             bed: temperatures.bed || null,

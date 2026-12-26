@@ -222,13 +222,15 @@ async function loadQueue() {
       row.append(info, state);
       if (job.state !== "started") {
         const start = node("button", "primary-button", "Start print"); start.type = "button";
+        const feedback = node("span", "queue-feedback");
         start.addEventListener("click", async () => {
           if (!window.confirm(`Upload ${job.fileName} to ${job.printerName} and start printing now?`)) return;
           start.disabled = true; start.textContent = "Sending…";
+          feedback.textContent = "";
           try { await apiJson(`/api/queue/${encodeURIComponent(job.id)}/start`, { method: "POST" }); await loadQueue(); await loadPrinters(); }
-          catch (error) { setAppMessage(error.message, true); start.disabled = false; start.textContent = "Start print"; }
+          catch (error) { feedback.textContent = error.message; start.disabled = false; start.textContent = "Start print"; }
         });
-        row.append(start);
+        row.append(start, feedback);
       }
       const remove = node("button", "remove-button", "Remove"); remove.type = "button";
       remove.addEventListener("click", async () => { await apiJson(`/api/queue/${encodeURIComponent(job.id)}`, { method: "DELETE" }); await loadQueue(); });
@@ -373,6 +375,16 @@ byId("printer-form").addEventListener("submit", savePrinter);
 byId("check-updates").addEventListener("click", checkUpdates);
 byId("apply-update").addEventListener("click", applyUpdate);
 byId("library-upload").addEventListener("change", (event) => uploadLibraryFiles([...event.currentTarget.files]));
+document.querySelectorAll(".rail a.nav").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    history.replaceState(null, "", link.hash);
+    document.querySelectorAll(".rail a.nav").forEach((item) => item.classList.toggle("active", item === link));
+  });
+});
 
 loadPrinters().then((count) => {
   void loadLibrary();

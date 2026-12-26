@@ -78,6 +78,8 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 
 **Implemented in v0.3.0:** PrinterFleet keeps a local STL/G-code library, queues G-code against a chosen OctoPrint printer, and uploads and starts a job only after a per-job confirmation. STL files remain in the library for use with an external slicer.
 
+**v0.3.1:** Corrected the OctoPrint state-flag mapping used by print readiness checks, added visible queue errors, and made workspace navigation scroll to each section.
+
 ## Phase 5 — Safe job controls and history
 
 1. Add pause, resume, and cancel with clear confirmation for cancel.
