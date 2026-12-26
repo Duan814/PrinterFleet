@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { createOctoPrintAdapter } from "./src/adapters/octoprint.mjs";
+import { copyMoveFile, createFolder, getFolderSettings, getManagedFileInfo, listFolder, readManagedFileAtRoot, saveFolderSettings } from "./src/file-browser-store.mjs";
 import { addLibraryFile, getLibraryFile, listLibrary, listQueue, removeLibraryFile, saveQueue } from "./src/library-store.mjs";
 import { loadPrinters, savePrinters } from "./src/settings-store.mjs";
 
@@ -186,15 +187,27 @@ async function getPrinterStatuses() {
 }
 
 async function addQueueItem(body) {
-  const [file, printer] = await Promise.all([
-    getLibraryFile(String(body.fileId || "")),
-    Promise.resolve(printers.find((item) => item.id === String(body.printerId || ""))),
-  ]);
-  if (!file) throw new Error("Choose a file that is still in the library.");
-  if (![".gcode", ".gco", ".gc"].includes(file.extension)) throw new Error("Only G-code files can be added as print jobs. STL files need to be sliced first.");
+  const printer = printers.find((item) => item.id === String(body.printerId || ""));
+  let fileId = null;
+  let fileName;
+  let rootPath = null;
+  let relativePath = null;
+  if (body.kind === "gcode" && typeof body.relativePath === "string") {
+    const file = await getManagedFileInfo("gcode", body.relativePath);
+    if (file.size > 512 * 1024 * 1024) throw new Error("Print files must be 512 MB or smaller.");
+    fileName = file.name;
+    rootPath = file.rootPath;
+    relativePath = file.relativePath;
+  } else {
+    const file = await getLibraryFile(String(body.fileId || ""));
+    if (!file) throw new Error("Choose a file that is still in the library.");
+    if (![".gcode", ".gco", ".gc"].includes(file.extension)) throw new Error("Only G-code files can be added as print jobs. STL files need to be sliced first.");
+    fileId = file.id;
+    fileName = file.name;
+  }
   if (!printer) throw new Error("Choose a configured printer for this job.");
   const queue = await listQueue();
-  const item = { id: randomUUID(), fileId: file.id, fileName: file.name, printerId: printer.id, printerName: printer.name, state: "queued", addedAt: new Date().toISOString(), startedAt: null, error: null };
+  const item = { id: randomUUID(), fileId, rootPath, relativePath, fileName, printerId: printer.id, printerName: printer.name, state: "queued", addedAt: new Date().toISOString(), startedAt: null, error: null };
   queue.push(item);
   await saveQueue(queue);
   return item;
@@ -206,7 +219,9 @@ async function startQueueItem(id) {
   if (!item) throw new Error("Print job was not found.");
   const printer = printers.find((entry) => entry.id === item.printerId);
   if (!printer) throw new Error("The selected printer is no longer configured.");
-  const file = await getLibraryFile(item.fileId);
+  const file = item.rootPath && item.relativePath
+    ? await readManagedFileAtRoot(item.rootPath, item.relativePath, "gcode")
+    : await getLibraryFile(item.fileId);
   if (!file || ![".gcode", ".gco", ".gc"].includes(file.extension)) throw new Error("The G-code file is no longer available in the library.");
   const snapshot = await adapterFor(printer).getStatus();
   const flags = snapshot.printer.flags || [];
@@ -273,6 +288,24 @@ const server = createServer(async (request, response) => {
     if (request.method === "POST" && url.pathname === "/api/printers") {
       const body = await readJson(request);
       return sendJson(response, 201, { printer: await addPrinter(body) });
+    }
+    if (request.method === "GET" && url.pathname === "/api/library/folders") {
+      return sendJson(response, 200, await getFolderSettings());
+    }
+    if (request.method === "POST" && url.pathname === "/api/library/folders") {
+      const body = await readJson(request);
+      return sendJson(response, 200, await saveFolderSettings(body.stlPath, body.gcodePath));
+    }
+    if (request.method === "GET" && url.pathname === "/api/file-browser") {
+      return sendJson(response, 200, await listFolder(url.searchParams.get("kind"), url.searchParams.get("path") || ""));
+    }
+    if (request.method === "POST" && url.pathname === "/api/file-browser/folders") {
+      const body = await readJson(request);
+      return sendJson(response, 201, await createFolder(body.kind, body.path || "", body.name));
+    }
+    if (request.method === "POST" && url.pathname === "/api/file-browser/operations") {
+      const body = await readJson(request);
+      return sendJson(response, 200, await copyMoveFile(body.kind, body.operation, body.sourcePath, body.destinationPath || ""));
     }
     if (request.method === "GET" && url.pathname === "/api/library") {
       return sendJson(response, 200, { files: await listLibrary() });
@@ -368,7 +401,7 @@ const server = createServer(async (request, response) => {
     });
     response.end(content);
   } catch (error) {
-    const clientError = error instanceof SyntaxError || error.message?.startsWith("Enter ") || error.message?.startsWith("Use ") || error.message?.startsWith("That ") || error.message?.startsWith("PrinterFleet could not ") || error.message?.startsWith("OctoPrint rejected ");
+    const clientError = error instanceof SyntaxError || error.message?.startsWith("Enter ") || error.message?.startsWith("Choose ") || error.message?.startsWith("Use ") || error.message?.startsWith("That ") || error.message?.startsWith("Only ") || error.message?.startsWith("A file ") || error.message?.startsWith("Set up ") || error.message?.startsWith("PrinterFleet could not ") || error.message?.startsWith("OctoPrint rejected ");
     return sendJson(response, clientError ? 400 : 500, { error: error.message || "PrinterFleet could not complete that request." });
   }
 });

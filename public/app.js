@@ -2,6 +2,9 @@ const byId = (id) => document.getElementById(id);
 const printerDialog = byId("printer-dialog");
 let printerCount = 0;
 let configuredPrinters = [];
+let folderSettings = null;
+let browserKind = "stl";
+let browserPath = "";
 
 const formatDuration = (seconds) => {
   if (!Number.isFinite(seconds) || seconds < 0) return "—";
@@ -164,75 +167,182 @@ async function apiJson(url, options = {}) {
   return data;
 }
 
-async function loadLibrary() {
-  const list = byId("library-list");
+function setBrowserMessage(text, isError = false) {
+  const message = byId("browser-message");
+  message.hidden = !text;
+  message.textContent = text || "";
+  message.classList.toggle("error", isError);
+}
+
+function renderQueueTarget() {
+  const select = byId("queue-target");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren();
+  for (const printer of configuredPrinters) {
+    const option = document.createElement("option");
+    option.value = printer.id;
+    option.textContent = printer.name;
+    select.append(option);
+  }
+  if (configuredPrinters.some((printer) => printer.id === previous)) select.value = previous;
+  select.disabled = configuredPrinters.length === 0;
+}
+
+async function loadFileBrowser() {
+  if (!folderSettings?.configured) return;
+  const kind = browserKind;
+  const query = new URLSearchParams({ kind, path: browserPath });
   try {
-    const { files } = await apiJson("/api/library", { cache: "no-store" });
-    if (!files.length) {
-      list.replaceChildren(node("div", "list-empty", "No files yet. Add STL models or sliced G-code to build your library."));
+    const data = await apiJson(`/api/file-browser?${query}`, { cache: "no-store" });
+    const root = kind === "stl" ? folderSettings.stlPath : folderSettings.gcodePath;
+    byId("browser-kind-label").textContent = kind === "stl" ? "STL FOLDER" : "G-CODE FOLDER";
+    byId("browser-root").textContent = root;
+    byId("browser-current").textContent = browserPath ? `\\${browserPath.replaceAll("/", "\\")}` : "\\";
+    byId("folder-up").disabled = !browserPath;
+    byId("browse-stl").classList.toggle("active", kind === "stl");
+    byId("browse-gcode").classList.toggle("active", kind === "gcode");
+    byId("browser-hint").textContent = kind === "gcode"
+      ? "Double-click a G-code file to add it to the queue."
+      : "STL models are stored here; slice them to G-code before printing.";
+    const list = byId("file-list");
+    if (!data.items.length) {
+      list.replaceChildren(node("div", "list-empty", "This folder has no supported files yet."));
       return;
     }
-    list.replaceChildren(...files.map((file) => {
-      const row = node("article", "file-row");
-      const info = node("div", "file-info");
-      info.append(node("span", "file-type", file.extension.replace(".", "").toUpperCase()), node("strong", "file-name", file.name), node("small", "file-meta", `${formatBytes(file.size)} · Added ${new Date(file.addedAt).toLocaleDateString()}`));
-      row.append(info);
-      if (isGcode(file)) {
-        if (!configuredPrinters.length) row.append(node("span", "subtle-note", "Add a printer to queue"));
-        else {
-          const actions = node("div", "file-actions");
-          const select = document.createElement("select");
-          select.className = "printer-select";
-          for (const printer of configuredPrinters) {
-            const option = document.createElement("option"); option.value = printer.id; option.textContent = printer.name; select.append(option);
-          }
-          const queue = node("button", "quiet-button", "Queue print"); queue.type = "button";
-          queue.addEventListener("click", () => enqueueFile(file, select.value, queue));
-          actions.append(select, queue); row.append(actions);
+    list.replaceChildren(...data.items.map((item) => {
+      const row = node("article", `file-row browser-item ${item.type === "folder" ? "folder-row" : ""}`);
+      row.tabIndex = 0;
+      const icon = node("span", "file-type", item.type === "folder" ? "DIR" : item.extension.slice(1).toUpperCase());
+      const info = node("div", "file-info browser-file-info");
+      info.append(node("strong", "file-name", item.name));
+      info.append(node("small", "file-meta", item.type === "folder" ? "Folder" : formatBytes(item.size)));
+      row.append(icon, info);
+      if (item.type === "file") {
+        const actions = node("div", "file-actions");
+        for (const operation of ["copy", "move"]) {
+          const action = node("button", "quiet-button file-action", operation === "copy" ? "Copy to..." : "Move to...");
+          action.type = "button";
+          action.addEventListener("click", (event) => {
+            event.stopPropagation();
+            void operateOnFile(operation, item);
+          });
+          actions.append(action);
         }
-      } else row.append(node("span", "subtle-note", "STL · slice in your slicer before printing"));
-      const remove = node("button", "remove-button", "Remove"); remove.type = "button";
-      remove.addEventListener("click", async () => {
-        try { await apiJson(`/api/library/${encodeURIComponent(file.id)}`, { method: "DELETE" }); await loadLibrary(); }
-        catch (error) { setLibraryMessage(error.message, true); }
+        row.append(actions);
+      }
+      row.addEventListener("dblclick", () => {
+        if (item.type === "folder") {
+          browserPath = item.relativePath;
+          setBrowserMessage("");
+          void loadFileBrowser();
+        } else if (kind === "gcode") {
+          void enqueueBrowserFile(item);
+        } else {
+          setBrowserMessage("STL models need to be sliced to G-code before they can be queued.");
+        }
       });
-      row.append(remove);
       return row;
     }));
-  } catch (error) { setLibraryMessage(error.message, true); }
+  } catch (error) {
+    setBrowserMessage(error.message, true);
+  }
 }
 
-function setLibraryMessage(text, isError = false) {
-  const message = byId("library-message");
-  message.hidden = !text; message.textContent = text || ""; message.classList.toggle("error", isError);
-}
-
-async function uploadLibraryFiles(files) {
-  if (!files.length) return;
-  const input = byId("library-upload");
-  input.disabled = true;
-  setLibraryMessage(`Adding ${files.length} file${files.length === 1 ? "" : "s"} to the local library…`);
+async function loadLibrary() {
+  const { stlPath, gcodePath } = byId("folder-form").elements;
   try {
-    for (const file of files) {
-      const form = new FormData(); form.set("file", file, file.name);
-      await apiJson("/api/library", { method: "POST", body: form });
+    folderSettings = await apiJson("/api/library/folders", { cache: "no-store" });
+    if (folderSettings.configured) {
+      stlPath.value = folderSettings.stlPath;
+      gcodePath.value = folderSettings.gcodePath;
     }
-    setLibraryMessage(`${files.length} file${files.length === 1 ? "" : "s"} added to the library.`);
-    await loadLibrary();
-  } catch (error) { setLibraryMessage(error.message, true); }
-  finally { input.value = ""; input.disabled = false; }
+    const showSetup = !folderSettings.configured;
+    byId("folder-setup").hidden = !showSetup;
+    byId("file-browser").hidden = showSetup;
+    byId("configure-folders").hidden = showSetup;
+    byId("configure-folders").textContent = "Folder paths";
+    renderQueueTarget();
+    if (!showSetup) await loadFileBrowser();
+  } catch (error) {
+    byId("folder-setup").hidden = true;
+    byId("file-browser").hidden = false;
+    setBrowserMessage(error.message, true);
+  }
 }
 
-async function enqueueFile(file, printerId, button) {
+async function saveFolderPaths(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const formData = new FormData(form);
+  const button = byId("save-folders");
+  const message = byId("folder-form-message");
   button.disabled = true;
+  message.hidden = true;
   try {
-    await apiJson("/api/queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: file.id, printerId }) });
+    folderSettings = await apiJson("/api/library/folders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stlPath: formData.get("stlPath"), gcodePath: formData.get("gcodePath") }),
+    });
+    browserPath = "";
+    await loadLibrary();
     await loadQueue();
-    byId("queue").scrollIntoView({ behavior: "smooth", block: "start" });
-  } catch (error) { setLibraryMessage(error.message, true); }
-  finally { button.disabled = false; }
+  } catch (error) {
+    message.hidden = false;
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
+async function createBrowserFolder() {
+  const name = window.prompt("New folder name");
+  if (!name) return;
+  try {
+    await apiJson("/api/file-browser/folders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: browserKind, path: browserPath, name }),
+    });
+    setBrowserMessage(`Created folder ${name}.`);
+    await loadFileBrowser();
+  } catch (error) {
+    setBrowserMessage(error.message, true);
+  }
+}
+
+async function operateOnFile(operation, item) {
+  const destinationPath = window.prompt(`Enter a destination folder path relative to the ${browserKind.toUpperCase()} root. Leave blank for the root folder.`, browserPath);
+  if (destinationPath === null) return;
+  try {
+    await apiJson("/api/file-browser/operations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: browserKind, operation, sourcePath: item.relativePath, destinationPath }),
+    });
+    setBrowserMessage(`${operation === "copy" ? "Copied" : "Moved"} ${item.name}.`);
+    await loadFileBrowser();
+  } catch (error) {
+    setBrowserMessage(error.message, true);
+  }
+}
+
+async function enqueueBrowserFile(item) {
+  const printerId = byId("queue-target").value;
+  if (!printerId) return setBrowserMessage("Add a printer before queueing G-code.", true);
+  try {
+    await apiJson("/api/queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "gcode", relativePath: item.relativePath, printerId }),
+    });
+    setBrowserMessage(`Added ${item.name} to the queue for ${byId("queue-target").selectedOptions[0].textContent}.`);
+    await loadQueue();
+  } catch (error) {
+    setBrowserMessage(error.message, true);
+  }
+}
 async function loadQueue() {
   const list = byId("queue-list");
   try {
@@ -399,15 +509,36 @@ byId("cancel-dialog").addEventListener("click", () => printerDialog.close());
 byId("printer-form").addEventListener("submit", savePrinter);
 byId("check-updates").addEventListener("click", checkUpdates);
 byId("apply-update").addEventListener("click", applyUpdate);
-byId("library-upload").addEventListener("change", (event) => uploadLibraryFiles([...event.currentTarget.files]));
+byId("folder-form").addEventListener("submit", saveFolderPaths);
+byId("configure-folders").addEventListener("click", () => {
+  const opening = byId("folder-setup").hidden;
+  byId("folder-setup").hidden = !opening;
+  byId("file-browser").hidden = opening;
+  byId("configure-folders").textContent = opening ? "Back to files" : "Folder paths";
+});
+byId("browse-stl").addEventListener("click", () => { browserKind = "stl"; browserPath = ""; void loadFileBrowser(); });
+byId("browse-gcode").addEventListener("click", () => { browserKind = "gcode"; browserPath = ""; void loadFileBrowser(); });
+byId("folder-up").addEventListener("click", () => {
+  browserPath = browserPath.split("/").slice(0, -1).join("/");
+  void loadFileBrowser();
+});
+byId("create-folder").addEventListener("click", createBrowserFolder);
 document.querySelectorAll(".rail a.nav").forEach((link) => {
   link.addEventListener("click", (event) => {
     const target = document.getElementById(link.hash.slice(1));
     if (!target) return;
     event.preventDefault();
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelectorAll(".page-view").forEach((page) => {
+      page.hidden = page !== target;
+      page.classList.toggle("active", page === target);
+    });
+    const titles = { printers: "Printer overview", library: "File library", queue: "Print queue" };
+    byId("page-title").textContent = titles[target.id] || "PrinterFleet";
     history.replaceState(null, "", link.hash);
     document.querySelectorAll(".rail a.nav").forEach((item) => item.classList.toggle("active", item === link));
+    if (target.id === "library") void loadLibrary();
+    if (target.id === "queue") void loadQueue();
+    if (target.id === "printers") void loadPrinters();
   });
 });
 

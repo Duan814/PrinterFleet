@@ -76,7 +76,7 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 
 **Done when:** a user can upload a known-good G-code file, review the target, start it intentionally, and monitor the resulting job.
 
-**Implemented in v0.3.0:** PrinterFleet keeps a local STL/G-code library, queues G-code against a chosen OctoPrint printer, and uploads and starts a job only after a per-job confirmation. STL files remain in the library for use with an external slicer.
+**Implemented in v0.3.0:** PrinterFleet queues G-code against a chosen OctoPrint printer and uploads and starts a job only after a per-job confirmation. STL files require an external slicer.
 
 **v0.3.1:** Corrected the OctoPrint state-flag mapping used by print readiness checks, added visible queue errors, and made workspace navigation scroll to each section.
 
@@ -90,6 +90,10 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 **Done when:** controls remain understandable and state stays correct across temporary network or app restarts.
 
 **Implemented in v0.3.2:** PrinterFleet can cancel an active or paused OctoPrint job from the printer card after confirming the printer and file.
+
+**Implemented in v0.4.0:** File library is a separate in-app browser with user-configured STL/G-code roots, folder creation, file copy/move, and double-click G-code queueing. Existing uploaded library files are copied into the selected roots during initial setup.
+
+**Implemented in v0.4.0:** File library is a separate in-app browser with user-configured STL/G-code roots, folder creation, file copy/move, and double-click G-code queueing. Existing uploaded library files are copied into the selected roots during initial setup.
 
 ## Phase 6 — Second adapter and multi-printer validation
 

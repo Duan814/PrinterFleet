@@ -21,11 +21,12 @@
 
     <main>
       <header class="topbar">
-        <div><div class="eyebrow">HOME WORKSHOP</div><h1>Printer overview</h1></div>
+        <div><div class="eyebrow">HOME WORKSHOP</div><h1 id="page-title">Printer overview</h1></div>
         <div class="topbar-meta"><span class="local-pill"><span></span>LOCAL</span><span id="last-checked">Starting…</span></div>
       </header>
 
-      <section class="intro-row" id="printers">
+      <section class="page-view active" id="printers">
+      <section class="intro-row">
         <div><h2>Your printers</h2><p>Monitor status and print conditions from one place.</p></div>
         <button class="quiet-button add-button" id="add-printer" type="button"><span>＋</span> Add printer</button>
       </section>
@@ -43,19 +44,35 @@
         <button class="primary-button" id="first-printer" type="button">Set up a printer</button>
       </section>
       <section id="printer-list" class="printer-list" aria-label="Configured printers"></section>
-      <section class="workspace-section" id="library">
-        <div class="section-heading"><div><h2>File library</h2><p>Keep STL models and sliced G-code on this PC.</p></div><label class="primary-button upload-button" for="library-upload">Add files<input id="library-upload" type="file" accept=".stl,.gcode,.gco,.gc" multiple hidden></label></div>
-        <div id="library-message" class="app-message" role="status" hidden></div>
-        <div id="library-list" class="file-list"></div>
       </section>
 
-      <section class="workspace-section" id="queue">
-        <div class="section-heading"><div><h2>Print queue</h2><p>Queue sliced G-code, then choose when to send it to a printer.</p></div></div>
+      <section class="page-view" id="library" hidden>
+        <div class="section-heading"><div><h2>File management</h2><p>Browse your local STL and G-code folders, organize files, and queue G-code with a double-click.</p></div><button class="quiet-button" id="configure-folders" type="button">Folder paths</button></div>
+        <section id="folder-setup" class="folder-setup" hidden>
+          <h2>Set up your file folders</h2>
+          <p>Enter separate Windows folders for STL models and sliced G-code. PrinterFleet only browses and changes files inside these two folders.</p>
+          <form id="folder-form" class="folder-form">
+            <label>STL folder path<input name="stlPath" type="text" placeholder="C:\\Users\\you\\Documents\\3D Models\\STL" required autocomplete="off" spellcheck="false"></label>
+            <label>G-code folder path<input name="gcodePath" type="text" placeholder="C:\\Users\\you\\Documents\\3D Models\\G-code" required autocomplete="off" spellcheck="false"></label>
+            <div id="folder-form-message" class="form-message" role="status" hidden></div>
+            <div class="dialog-actions"><button class="primary-button" id="save-folders" type="submit">Save folders</button></div>
+          </form>
+        </section>
+        <section id="file-browser" class="file-browser" hidden>
+          <div class="browser-roots"><button class="browser-tab active" id="browse-stl" type="button">STL models</button><button class="browser-tab" id="browse-gcode" type="button">G-code</button></div>
+          <div class="browser-location"><div><span class="metric-label" id="browser-kind-label">STL FOLDER</span><strong id="browser-root"></strong><div class="browser-current" id="browser-current"></div></div><label class="queue-target-label">Queue on<select id="queue-target" class="printer-select"></select></label></div>
+          <div class="browser-toolbar"><button class="quiet-button" id="folder-up" type="button">Up one folder</button><button class="quiet-button" id="create-folder" type="button">New folder</button><span id="browser-hint">Double-click a G-code file to add it to the queue.</span></div>
+          <div id="browser-message" class="app-message" role="status" hidden></div>
+          <div id="file-list" class="file-list"></div>
+        </section>
+      </section>
+
+      <section class="page-view" id="queue" hidden>
+        <div class="section-heading"><div><h2>Print queue</h2><p>Start a queued file when its selected printer is ready.</p></div></div>
         <div id="queue-list" class="queue-list"></div>
-      </section>
-
-      <section class="next-card">
-        <div class="next-icon">STL</div><div><strong>STL slicing happens in your slicer</strong><p>PrinterFleet stores STL models and sends sliced G-code to OctoPrint. Slicing inside PrinterFleet can come later.</p></div><span class="phase-tag">LOCAL FILES</span>
+        <section class="next-card">
+          <div class="next-icon">STL</div><div><strong>STL slicing happens in your slicer</strong><p>PrinterFleet stores STL models and sends sliced G-code to OctoPrint. Slice an STL before adding a print job.</p></div><span class="phase-tag">LOCAL FILES</span>
+        </section>
       </section>
       <footer class="page-footer">PrinterFleet <span>·</span> Local printer monitoring</footer>
     </main>

@@ -15,19 +15,20 @@ The installer copies PrinterFleet to `%LOCALAPPDATA%\Programs\PrinterFleet`, add
 
 Enter an OctoPrint display name, URL, and app-specific API key. PrinterFleet checks the API connection before saving. API keys are encrypted using Windows DPAPI for the current Windows user and stored under `%LOCALAPPDATA%\PrinterFleet`; they are not sent back to the browser or written into the app folder. A saved key can only be decrypted by the same Windows user on that computer.
 
+On first use of **File library**, enter one Windows folder path for STL models and another for G-code. The file browser stays inside those folders. Use **New folder**, **Copy to**, and **Move to** to organize files. Double-click a G-code file to queue it for the selected printer.
+
 The app binds to `127.0.0.1` and opens at `http://127.0.0.1:8765`. It checks GitHub Releases at startup. Use **Check now** for a manual check; **Install update** becomes available when a newer release exists and PrinterFleet was installed with `install.ps1`.
 
 ## Current scope
 
 - First-run setup and adding/removing multiple OctoPrint printers.
-- Printer state, nozzle and bed temperatures, and active job progress.
-- Automatic status refresh every five seconds.
+- Printer state, nozzle and bed temperatures, active job progress, and confirmed cancellation of an active or paused print.
+- Separate, user-configured Windows folders for STL models and G-code, browsed inside PrinterFleet.
+- File management for creating folders and copying or moving supported files within each configured folder.
+- Double-click a G-code file in the browser to add it to the queue for the selected printer. STL models must be sliced in an external slicer first.
+- Persistent print queue, with a separate confirmation before a queued G-code file is uploaded and started.
 - Startup and manual GitHub Release checks, with a separate update action.
-- Local STL and G-code library stored under `%LOCALAPPDATA%\PrinterFleet\library`.
-- Persistent print queue for G-code files, with explicit printer selection and confirmation before upload and print start.
-- STL files are stored for reference and slicing in an external slicer. PrinterFleet does not slice models.
-- Confirmed cancellation of an active or paused print from the printer card.\r\n- Pause, resume, and print history are planned.
-
+- Pause, resume, and print history are planned.
 ## Network and security
 
 The OctoPrint API must be reachable from the Windows workstation. If OctoPrint listens only on loopback on its host, configure a secure, narrowly scoped reverse-proxy or other access path that preserves the `X-Api-Key` header. Avoid exposing OctoPrint or PrinterFleet to the public internet.
