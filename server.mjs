@@ -224,6 +224,35 @@ async function startQueueItem(id) {
   return updated;
 }
 
+async function cancelPrinterJob(printerId) {
+  const printer = printers.find((entry) => entry.id === printerId);
+  if (!printer) throw new Error("Printer was not found.");
+  const adapter = adapterFor(printer);
+  const snapshot = await adapter.getStatus();
+  const flags = snapshot.printer.flags || [];
+  if (!flags.includes("printing") && !flags.includes("paused")) {
+    const error = new Error(`${printer.name} does not have an active print to cancel.`);
+    error.status = 409;
+    throw error;
+  }
+  try {
+    await adapter.cancelPrint();
+  } catch (error) {
+    if (error.status === 409) throw new Error(`${printer.name} no longer has an active print to cancel.`);
+    if (error.status === 401 || error.status === 403) throw new Error(`${printer.name} rejected the API key while cancelling the print.`);
+    throw new Error(error.message || "OctoPrint could not cancel the print.");
+  }
+  const queue = await listQueue();
+  const activeFile = snapshot.printer.job.file;
+  const activeQueueItem = [...queue].reverse().find((item) => item.printerId === printerId && item.state === "started" && item.fileName === activeFile);
+  if (activeQueueItem) {
+    await saveQueue(queue.map((item) => item.id === activeQueueItem.id
+      ? { ...item, state: "cancelled", error: null }
+      : item));
+  }
+  return { cancelled: true, printerName: printer.name, fileName: activeFile || null };
+}
+
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
@@ -274,6 +303,14 @@ const server = createServer(async (request, response) => {
     const queueMatch = url.pathname.match(/^\/api\/queue\/([\w-]+)(?:\/(start))?$/);
     if (request.method === "POST" && queueMatch?.[2] === "start") {
       return sendJson(response, 200, { job: await startQueueItem(queueMatch[1]) });
+    }
+    const cancelMatch = url.pathname.match(/^\/api\/printers\/([\w-]+)\/job\/cancel$/);
+    if (request.method === "POST" && cancelMatch) {
+      try {
+        return sendJson(response, 200, await cancelPrinterJob(cancelMatch[1]));
+      } catch (error) {
+        return sendJson(response, error.status || 500, { error: error.message || "OctoPrint could not cancel the print." });
+      }
     }
     if (request.method === "DELETE" && queueMatch && !queueMatch[2]) {
       const queue = await listQueue();

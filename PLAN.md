@@ -89,6 +89,8 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 
 **Done when:** controls remain understandable and state stays correct across temporary network or app restarts.
 
+**Implemented in v0.3.2:** PrinterFleet can cancel an active or paused OctoPrint job from the printer card after confirming the printer and file.
+
 ## Phase 6 — Second adapter and multi-printer validation
 
 1. Select the next printer/system only when one is available to test.

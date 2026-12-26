@@ -26,7 +26,7 @@ The app binds to `127.0.0.1` and opens at `http://127.0.0.1:8765`. It checks Git
 - Local STL and G-code library stored under `%LOCALAPPDATA%\PrinterFleet\library`.
 - Persistent print queue for G-code files, with explicit printer selection and confirmation before upload and print start.
 - STL files are stored for reference and slicing in an external slicer. PrinterFleet does not slice models.
-- Pause, resume, cancel, and print history are planned.
+- Confirmed cancellation of an active or paused print from the printer card.\r\n- Pause, resume, and print history are planned.
 
 ## Network and security
 

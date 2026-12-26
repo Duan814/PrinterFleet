@@ -37,6 +37,20 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
     return result;
   }
 
+  async function cancelPrint() {
+    const response = await fetch(`${root}/api/job`, {
+      method: "POST",
+      headers: { "X-Api-Key": apiKey, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ command: "cancel" }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      const error = new Error(`OctoPrint could not cancel the print (HTTP ${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+  }
+
   return {
     type: "octoprint",
     async probe() {
@@ -73,5 +87,6 @@ export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
       };
     },
     uploadAndPrint,
+    cancelPrint,
   };
 }

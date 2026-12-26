@@ -88,6 +88,30 @@ function createPrinterCard(printer) {
       times.append(node("span", "", `Elapsed ${formatDuration(job.elapsedSeconds)}`));
       times.append(node("span", "", `Remaining ${formatDuration(job.remainingSeconds)}`));
       section.append(heading, progress, times);
+      const isActive = printer.flags?.includes("printing") || printer.flags?.includes("paused");
+      if (isActive) {
+        const actions = node("div", "job-actions");
+        const cancel = node("button", "cancel-button", "Cancel print");
+        cancel.type = "button";
+        const feedback = node("span", "queue-feedback");
+        cancel.addEventListener("click", async () => {
+          if (!window.confirm(`Cancel the active print${job.file ? ` ${job.file}` : ""} on ${printer.name}?`)) return;
+          cancel.disabled = true;
+          cancel.textContent = "Cancelling...";
+          feedback.textContent = "";
+          try {
+            await apiJson(`/api/printers/${encodeURIComponent(printer.id)}/job/cancel`, { method: "POST" });
+            await loadQueue();
+            await loadPrinters();
+          } catch (error) {
+            feedback.textContent = error.message;
+            cancel.disabled = false;
+            cancel.textContent = "Cancel print";
+          }
+        });
+        actions.append(cancel, feedback);
+        section.append(actions);
+      }
       card.append(section);
     }
   }
@@ -218,7 +242,8 @@ async function loadQueue() {
       const row = node("article", "queue-row");
       const info = node("div", "file-info");
       info.append(node("strong", "file-name", job.fileName), node("small", "file-meta", `${job.printerName} · Added ${new Date(job.addedAt).toLocaleString()}`));
-      const state = node("span", `queue-state ${job.state === "started" ? "sent" : ""}`, job.state === "started" ? "Sent to OctoPrint" : "Queued");
+      const stateLabel = job.state === "started" ? "Sent to OctoPrint" : job.state === "cancelled" ? "Cancelled" : "Queued";
+      const state = node("span", `queue-state ${job.state === "started" ? "sent" : job.state === "cancelled" ? "cancelled" : ""}`, stateLabel);
       row.append(info, state);
       if (job.state !== "started") {
         const start = node("button", "primary-button", "Start print"); start.type = "button";
