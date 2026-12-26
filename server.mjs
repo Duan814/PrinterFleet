@@ -297,7 +297,7 @@ const server = createServer(async (request, response) => {
       return sendJson(response, 200, await saveFolderSettings(body.stlPath, body.gcodePath));
     }
     if (request.method === "GET" && url.pathname === "/api/file-browser") {
-      return sendJson(response, 200, await listFolder(url.searchParams.get("kind"), url.searchParams.get("path") || ""));
+      return sendJson(response, 200, await listFolder(url.searchParams.get("kind"), url.searchParams.get("path") || "", url.searchParams.get("search") || ""));
     }
     if (request.method === "POST" && url.pathname === "/api/file-browser/folders") {
       const body = await readJson(request);

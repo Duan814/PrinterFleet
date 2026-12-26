@@ -24,7 +24,7 @@ The app binds to `127.0.0.1` and opens at `http://127.0.0.1:8765`. It checks Git
 - First-run setup and adding/removing multiple OctoPrint printers.
 - Printer state, nozzle and bed temperatures, active job progress, and confirmed cancellation of an active or paused print.
 - Separate, user-configured Windows folders for STL models and G-code, browsed inside PrinterFleet.
-- File management for creating folders and copying or moving supported files within each configured folder.
+- File management for creating folders, copying or moving supported files, and searching recursively within each configured folder.
 - Double-click a G-code file in the browser to add it to the queue for the selected printer. STL models must be sliced in an external slicer first.
 - Persistent print queue, with a separate confirmation before a queued G-code file is uploaded and started.
 - Startup and manual GitHub Release checks, with a separate update action.

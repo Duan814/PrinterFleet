@@ -5,6 +5,7 @@ let configuredPrinters = [];
 let folderSettings = null;
 let browserKind = "stl";
 let browserPath = "";
+let browserSearchTimer = null;
 
 const formatDuration = (seconds) => {
   if (!Number.isFinite(seconds) || seconds < 0) return "—";
@@ -192,14 +193,15 @@ function renderQueueTarget() {
 async function loadFileBrowser() {
   if (!folderSettings?.configured) return;
   const kind = browserKind;
-  const query = new URLSearchParams({ kind, path: browserPath });
+  const search = byId("file-search").value.trim();
+  const query = new URLSearchParams({ kind, path: browserPath, search });
   try {
     const data = await apiJson(`/api/file-browser?${query}`, { cache: "no-store" });
     const root = kind === "stl" ? folderSettings.stlPath : folderSettings.gcodePath;
     byId("browser-kind-label").textContent = kind === "stl" ? "STL FOLDER" : "G-CODE FOLDER";
     byId("browser-root").textContent = root;
-    byId("browser-current").textContent = browserPath ? `\\${browserPath.replaceAll("/", "\\")}` : "\\";
-    byId("folder-up").disabled = !browserPath;
+    byId("browser-current").textContent = search ? `Search results across this library: ${search}` : browserPath ? `\\${browserPath.replaceAll("/", "\\")}` : "\\";
+    byId("folder-up").disabled = !browserPath || Boolean(search);
     byId("browse-stl").classList.toggle("active", kind === "stl");
     byId("browse-gcode").classList.toggle("active", kind === "gcode");
     byId("browser-hint").textContent = kind === "gcode"
@@ -207,16 +209,17 @@ async function loadFileBrowser() {
       : "STL models are stored here; slice them to G-code before printing.";
     const list = byId("file-list");
     if (!data.items.length) {
-      list.replaceChildren(node("div", "list-empty", "This folder has no supported files yet."));
+      list.replaceChildren(node("div", "list-empty", search ? "No matching files found." : "This folder has no supported files yet."));
       return;
     }
-    list.replaceChildren(...data.items.map((item) => {
+    const rows = data.items.map((item) => {
       const row = node("article", `file-row browser-item ${item.type === "folder" ? "folder-row" : ""}`);
       row.tabIndex = 0;
       const icon = node("span", "file-type", item.type === "folder" ? "DIR" : item.extension.slice(1).toUpperCase());
       const info = node("div", "file-info browser-file-info");
       info.append(node("strong", "file-name", item.name));
-      info.append(node("small", "file-meta", item.type === "folder" ? "Folder" : formatBytes(item.size)));
+      const parentPath = item.relativePath.split("/").slice(0, -1).join("\\") || "Library root";
+      info.append(node("small", "file-meta", item.type === "folder" ? "Folder" : `${formatBytes(item.size)}${search ? ` · ${parentPath}` : ""}`));
       row.append(icon, info);
       if (item.type === "file") {
         const actions = node("div", "file-actions");
@@ -243,7 +246,9 @@ async function loadFileBrowser() {
         }
       });
       return row;
-    }));
+    });
+    if (data.truncated) rows.push(node("div", "list-empty", "Showing the first 500 matches. Add more search text to narrow the results."));
+    list.replaceChildren(...rows);
   } catch (error) {
     setBrowserMessage(error.message, true);
   }
@@ -313,7 +318,8 @@ async function createBrowserFolder() {
 }
 
 async function operateOnFile(operation, item) {
-  const destinationPath = window.prompt(`Enter a destination folder path relative to the ${browserKind.toUpperCase()} root. Leave blank for the root folder.`, browserPath);
+  const defaultDestination = item.relativePath.split("/").slice(0, -1).join("/");
+  const destinationPath = window.prompt(`Enter a destination folder path relative to the ${browserKind.toUpperCase()} root. Leave blank for the root folder.`, defaultDestination);
   if (destinationPath === null) return;
   try {
     await apiJson("/api/file-browser/operations", {
@@ -518,6 +524,10 @@ byId("configure-folders").addEventListener("click", () => {
 });
 byId("browse-stl").addEventListener("click", () => { browserKind = "stl"; browserPath = ""; void loadFileBrowser(); });
 byId("browse-gcode").addEventListener("click", () => { browserKind = "gcode"; browserPath = ""; void loadFileBrowser(); });
+byId("file-search").addEventListener("input", () => {
+  window.clearTimeout(browserSearchTimer);
+  browserSearchTimer = window.setTimeout(() => void loadFileBrowser(), 220);
+});
 byId("folder-up").addEventListener("click", () => {
   browserPath = browserPath.split("/").slice(0, -1).join("/");
   void loadFileBrowser();

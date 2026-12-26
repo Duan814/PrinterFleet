@@ -74,8 +74,37 @@ async function configuredRoot(kind) {
   return kind === "stl" ? settings.stlRoot : settings.gcodeRoot;
 }
 
-export async function listFolder(kind, relative = "") {
+export async function listFolder(kind, relative = "", search = "") {
   const root = await configuredRoot(kind);
+  const query = String(search || "").trim().toLocaleLowerCase();
+  if (query.length > 120) throw new Error("Search terms must be 120 characters or fewer.");
+  if (query) {
+    const results = [];
+    const maxResults = 500;
+    async function visit(folderRelative = "") {
+      if (results.length >= maxResults) return;
+      const folder = await resolveInside(root, folderRelative);
+      for (const entry of await readdir(folder, { withFileTypes: true })) {
+        if (results.length >= maxResults) return;
+        const childRelative = path.posix.join(folderRelative.replaceAll("\\", "/"), entry.name);
+        const fullPath = path.join(folder, entry.name);
+        const details = await lstat(fullPath);
+        if (details.isSymbolicLink()) continue;
+        if (details.isDirectory()) {
+          await visit(childRelative);
+        } else {
+          const extension = path.extname(entry.name).toLowerCase();
+          if (!details.isFile() || !(kind === "stl" ? extension === ".stl" : gcodeExtensions.has(extension))) continue;
+          if (entry.name.toLocaleLowerCase().includes(query) || childRelative.toLocaleLowerCase().includes(query)) {
+            results.push({ name: entry.name, type: "file", extension, size: details.size, relativePath: childRelative });
+          }
+        }
+      }
+    }
+    await visit("");
+    results.sort((a, b) => a.relativePath.localeCompare(b.relativePath, undefined, { numeric: true, sensitivity: "base" }));
+    return { kind, relativePath: "", searching: true, truncated: results.length >= maxResults, items: results };
+  }
   const folder = await resolveInside(root, relative);
   if (!(await stat(folder)).isDirectory()) throw new Error("That library location is not a folder.");
   const entries = await readdir(folder, { withFileTypes: true });

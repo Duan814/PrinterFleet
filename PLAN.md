@@ -93,7 +93,11 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 
 **Implemented in v0.4.0:** File library is a separate in-app browser with user-configured STL/G-code roots, folder creation, file copy/move, and double-click G-code queueing. Existing uploaded library files are copied into the selected roots during initial setup.
 
+**v0.4.1:** Added recursive name/path search within the selected file-library root, with matching paths shown in results.
+
 **Implemented in v0.4.0:** File library is a separate in-app browser with user-configured STL/G-code roots, folder creation, file copy/move, and double-click G-code queueing. Existing uploaded library files are copied into the selected roots during initial setup.
+
+**v0.4.1:** Added recursive name/path search within the selected file-library root, with matching paths shown in results.
 
 ## Phase 6 — Second adapter and multi-printer validation
 

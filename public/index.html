@@ -61,7 +61,8 @@
         <section id="file-browser" class="file-browser" hidden>
           <div class="browser-roots"><button class="browser-tab active" id="browse-stl" type="button">STL models</button><button class="browser-tab" id="browse-gcode" type="button">G-code</button></div>
           <div class="browser-location"><div><span class="metric-label" id="browser-kind-label">STL FOLDER</span><strong id="browser-root"></strong><div class="browser-current" id="browser-current"></div></div><label class="queue-target-label">Queue on<select id="queue-target" class="printer-select"></select></label></div>
-          <div class="browser-toolbar"><button class="quiet-button" id="folder-up" type="button">Up one folder</button><button class="quiet-button" id="create-folder" type="button">New folder</button><span id="browser-hint">Double-click a G-code file to add it to the queue.</span></div>
+          <div class="browser-toolbar"><button class="quiet-button" id="folder-up" type="button">Up one folder</button><button class="quiet-button" id="create-folder" type="button">New folder</button><label class="browser-search"><span class="visually-hidden">Search files in this library</span><input id="file-search" type="search" placeholder="Search files and folders..." autocomplete="off"></label></div>
+          <p id="browser-hint" class="browser-hint">Double-click a G-code file to add it to the queue.</p>
           <div id="browser-message" class="app-message" role="status" hidden></div>
           <div id="file-list" class="file-list"></div>
         </section>
