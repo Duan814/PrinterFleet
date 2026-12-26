@@ -15,9 +15,19 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 ## First integration
 
 - Start with an existing OctoPrint 1.11.8 instance.
-- Supply the OctoPrint URL and API key at app launch; keep installation-specific values out of source control.
+- Run a first-launch setup wizard after Windows installation; collect each printer's display name, OctoPrint URL, and app-specific API key there.
+- Support adding further printers after setup, starting with OctoPrint adapters.
+- Store printer credentials encrypted with Windows DPAPI for the current Windows user.
 - Validate the network path to OctoPrint before changing any printer host configuration.
 - Do not expose the OctoPrint API key to the browser UI.
+
+## Installation and updates
+
+- Install under the current user's `%LOCALAPPDATA%\Programs\PrinterFleet` directory without requiring administrator privileges.
+- Open the local web UI after installation; show the first-run wizard if no printers have been configured.
+- Check the latest GitHub Release on app startup and offer a manual check.
+- Apply a newer release through a separate PowerShell updater after the running server exits.
+- Updates are available only after a tagged GitHub Release exists; do not pull arbitrary source from the main branch.
 
 ## Product principles
 
@@ -49,9 +59,10 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 ## Phase 3 — OctoPrint adapter and read-only MVP
 
 1. Implement a backend OctoPrint connector using REST for snapshots and commands, and WebSocket updates for live status.
-2. Add the first OctoPrint printer through secrets-safe configuration.
-3. Build a printer list and detail view with connection status, current job, progress, nozzle/bed temperatures, and supported controls.
-4. Handle API authentication, timeouts, reconnects, and stale status cleanly.
+2. Add the first OctoPrint printer through the first-run setup wizard and save the secret with Windows DPAPI.
+3. Add more OctoPrint printers from the printer list.
+4. Build printer cards with connection status, current job, progress, nozzle/bed temperatures, and supported controls.
+5. Handle API authentication, timeouts, reconnects, and stale status cleanly.
 
 **Done when:** the app can monitor the first OctoPrint printer reliably without storing secrets in the frontend or repository.
 
@@ -82,6 +93,16 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 4. Validate simultaneous status updates and commands to different printers.
 
 **Done when:** at least two printer systems can be managed from the same UI while preserving their distinct capabilities.
+
+## Phase 7 — Windows install and release updates
+
+1. Install the app into the current user's local Programs folder and create a Start Menu shortcut.
+2. Open the first-run wizard automatically after installation.
+3. Check the latest GitHub Release on startup and from a manual button.
+4. Apply updates only from a validated GitHub Release archive and restart the app after the updater replaces app files.
+5. Keep printer configuration outside the app install folder so updates preserve printers and credentials.
+
+**Done when:** a clean Windows install can set up a first printer, add another printer, detect a published release, and apply that release without losing printer configuration.
 
 ## Initial acceptance checklist
 

@@ -21,52 +21,46 @@
     <main>
       <header class="topbar">
         <div><div class="eyebrow">HOME WORKSHOP</div><h1>Printer overview</h1></div>
-        <div class="topbar-meta"><span class="local-pill"><span></span>LOCAL</span><span id="last-checked">Connecting…</span></div>
+        <div class="topbar-meta"><span class="local-pill"><span></span>LOCAL</span><span id="last-checked">Starting…</span></div>
       </header>
 
       <section class="intro-row">
         <div><h2>Your printers</h2><p>Monitor status and print conditions from one place.</p></div>
-        <button class="quiet-button" id="refresh-button" type="button"><span>↻</span> Refresh</button>
+        <button class="quiet-button add-button" id="add-printer" type="button"><span>＋</span> Add printer</button>
       </section>
 
-      <section class="printer-card" id="printers" aria-labelledby="printer-name">
-        <div class="card-top">
-          <div class="printer-identity">
-            <div class="printer-glyph" aria-hidden="true"><span></span><span></span><span></span></div>
-            <div><div class="eyebrow">OCTOPRINT PRINTER</div><h3 id="printer-name">Printer 1</h3><p class="printer-address">Waiting for connection</p></div>
-          </div>
-          <div id="status-pill" class="status-pill pending"><span></span><span id="state-text">Checking printer</span></div>
-        </div>
-
-        <div id="message" class="message" role="status">Loading printer information…</div>
-
-        <div class="metrics" id="metrics" hidden>
-          <article class="metric">
-            <div class="metric-label">NOZZLE</div>
-            <div class="temp-line"><strong id="nozzle-current">—</strong><span>°C</span><span class="target">Target <b id="nozzle-target">—</b>°</span></div>
-            <div class="meter"><span id="nozzle-meter"></span></div>
-          </article>
-          <article class="metric">
-            <div class="metric-label">HEATED BED</div>
-            <div class="temp-line"><strong id="bed-current">—</strong><span>°C</span><span class="target">Target <b id="bed-target">—</b>°</span></div>
-            <div class="meter bed-meter"><span id="bed-meter"></span></div>
-          </article>
-        </div>
-
-        <div class="job-section" id="job-section" hidden>
-          <div class="job-heading"><div><div class="metric-label">CURRENT JOB</div><strong id="job-name">No active print</strong></div><strong id="job-percent">—</strong></div>
-          <div class="progress"><span id="job-progress"></span></div>
-          <div class="job-times"><span id="elapsed-time">Elapsed —</span><span id="remaining-time">Remaining —</span></div>
-        </div>
-
-        <footer class="card-footer"><span><i class="footer-dot"></i><span id="adapter-name">OctoPrint adapter</span></span><span id="updated-at">Waiting for status</span></footer>
+      <section id="update-panel" class="update-panel" aria-live="polite">
+        <div class="update-copy"><span class="update-icon">↻</span><div><strong>App updates</strong><p id="update-message">Checking GitHub Releases…</p></div></div>
+        <div class="update-actions"><a id="release-link" class="release-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Release notes</a><button class="quiet-button" id="check-updates" type="button">Check now</button><button class="primary-button" id="apply-update" type="button" disabled>Install update</button></div>
       </section>
+
+      <div id="app-message" class="app-message" role="status" hidden></div>
+      <section id="empty-state" class="empty-state" hidden>
+        <div class="empty-graphic" aria-hidden="true"><span>＋</span></div>
+        <h2>Set up your first printer</h2>
+        <p>Add an OctoPrint printer to start seeing its connection, temperatures, and print progress here.</p>
+        <button class="primary-button" id="first-printer" type="button">Set up a printer</button>
+      </section>
+      <section id="printer-list" class="printer-list" aria-label="Configured printers"></section>
 
       <section class="next-card">
-        <div class="next-icon">↗</div><div><strong>More printers, one workspace</strong><p>Printer-specific adapters will let PrinterFleet grow beyond OctoPrint.</p></div><span class="phase-tag">FOUNDATION</span>
+        <div class="next-icon">↗</div><div><strong>More printers, one workspace</strong><p>Each printer system connects through its own adapter, so other types can be added over time.</p></div><span class="phase-tag">OCTOPRINT FIRST</span>
       </section>
       <footer class="page-footer">PrinterFleet <span>·</span> Local printer monitoring</footer>
     </main>
   </div>
+
+  <dialog id="printer-dialog" class="printer-dialog">
+    <form id="printer-form" class="setup-form">
+      <div class="dialog-top"><div><div class="eyebrow">PRINTER SETUP</div><h2 id="dialog-title">Add a printer</h2></div><button class="close-button" id="close-dialog" type="button" aria-label="Close setup">×</button></div>
+      <p class="dialog-help">Connect PrinterFleet to an OctoPrint server. Your API key is encrypted for this Windows user and is never sent to the browser after setup.</p>
+      <label>Printer name<input name="name" maxlength="80" placeholder="Workshop printer" required autocomplete="off"></label>
+      <label>Printer system<select name="adapter"><option value="octoprint">OctoPrint</option></select><small>Additional printer systems will be added as separate adapters.</small></label>
+      <label>OctoPrint URL<input name="baseUrl" type="url" placeholder="http://octoprint.local" required autocomplete="url"></label>
+      <label>OctoPrint application API key<input name="apiKey" type="password" minlength="16" maxlength="256" required autocomplete="new-password" spellcheck="false"></label>
+      <div id="form-message" class="form-message" role="status" hidden></div>
+      <div class="dialog-actions"><button class="quiet-button" id="cancel-dialog" type="button">Cancel</button><button class="primary-button" id="save-printer" type="submit">Test and add printer</button></div>
+    </form>
+  </dialog>
 </body>
 </html>

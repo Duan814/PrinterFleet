@@ -1,4 +1,4 @@
-export function createOctoPrintAdapter({ baseUrl, apiKey }) {
+export function createOctoPrintAdapter({ id, name, baseUrl, apiKey }) {
   const root = baseUrl.replace(/\/+$/, "");
 
   async function get(route) {
@@ -16,6 +16,9 @@ export function createOctoPrintAdapter({ baseUrl, apiKey }) {
 
   return {
     type: "octoprint",
+    async probe() {
+      return get("/api/version");
+    },
     async getStatus() {
       const [printer, job] = await Promise.all([get("/api/printer"), get("/api/job")]);
       const state = printer.state || {};
@@ -25,8 +28,8 @@ export function createOctoPrintAdapter({ baseUrl, apiKey }) {
       return {
         checkedAt: new Date().toISOString(),
         printer: {
-          id: "octoprint-1",
-          name: "Printer 1",
+          id,
+          name,
           profile: "OctoPrint printer",
           adapter: "OctoPrint",
           address: root,
