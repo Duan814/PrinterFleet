@@ -49,6 +49,22 @@ try {
         throw
     }
 
+    try {
+        $desktopDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+        if ($desktopDirectory) {
+            New-Item -ItemType Directory -Path $desktopDirectory -Force | Out-Null
+            $shell = New-Object -ComObject WScript.Shell
+            $desktopShortcut = $shell.CreateShortcut((Join-Path $desktopDirectory "PrinterFleet.lnk"))
+            $desktopShortcut.TargetPath = (Get-Command powershell.exe).Source
+            $desktopShortcut.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $expectedPath 'run.ps1')`""
+            $desktopShortcut.WorkingDirectory = $expectedPath
+            $desktopShortcut.Description = "Start PrinterFleet local web app"
+            $desktopShortcut.Save()
+        }
+    } catch {
+        Write-Warning "Could not create the PrinterFleet desktop shortcut: $($_.Exception.Message)"
+    }
+
     $runPath = Join-Path $expectedPath "run.ps1"
     Start-Process -FilePath (Get-Command powershell.exe).Source -ArgumentList "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$runPath`"" -WorkingDirectory $expectedPath -WindowStyle Hidden
 } finally {

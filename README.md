@@ -11,7 +11,7 @@ The first version requires Windows PowerShell 5.1 and Node.js 20 or newer.
 3. Run `Set-ExecutionPolicy -Scope Process Bypass` for this PowerShell session if scripts are blocked.
 4. Run `./install.ps1`.
 
-The installer copies PrinterFleet to `%LOCALAPPDATA%\Programs\PrinterFleet`, adds a Start Menu shortcut, and launches the app. On first launch, PrinterFleet opens the setup wizard for the first printer. Later, use **Add printer** to add more.
+The installer copies PrinterFleet to `%LOCALAPPDATA%\Programs\PrinterFleet`, adds Start Menu and desktop shortcuts, and launches the app. On first launch, PrinterFleet opens the setup wizard for the first printer. Later, use **Add printer** to add more.
 
 Enter an OctoPrint display name, URL, and app-specific API key. PrinterFleet checks the API connection before saving. API keys are encrypted using Windows DPAPI for the current Windows user and stored under `%LOCALAPPDATA%\PrinterFleet`; they are not sent back to the browser or written into the app folder. A saved key can only be decrypted by the same Windows user on that computer.
 

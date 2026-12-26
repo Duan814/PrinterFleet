@@ -39,6 +39,18 @@ $shortcut.WorkingDirectory = $installPath
 $shortcut.Description = "Start PrinterFleet local web app"
 $shortcut.Save()
 
+$desktopDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+if ($desktopDirectory) {
+    New-Item -ItemType Directory -Path $desktopDirectory -Force | Out-Null
+    $desktopShortcutPath = Join-Path $desktopDirectory "PrinterFleet.lnk"
+    $desktopShortcut = $shell.CreateShortcut($desktopShortcutPath)
+    $desktopShortcut.TargetPath = (Get-Command powershell.exe).Source
+    $desktopShortcut.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $installPath 'run.ps1')`""
+    $desktopShortcut.WorkingDirectory = $installPath
+    $desktopShortcut.Description = "Start PrinterFleet local web app"
+    $desktopShortcut.Save()
+}
+
 Write-Host "PrinterFleet installed to $installPath"
 Write-Host "Starting the local app and first-run printer setup."
 $runPath = Join-Path $installPath "run.ps1"
