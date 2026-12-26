@@ -1,0 +1,13 @@
+{
+  "name": "printerfleet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Windows web app for monitoring and controlling 3D printers",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
