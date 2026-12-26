@@ -16,6 +16,7 @@
       <a class="nav active" href="#printers"><span class="nav-icon">▦</span>Printers</a>
       <a class="nav" href="#library"><span class="nav-icon">LIB</span>File library</a>
       <a class="nav" href="#queue"><span class="nav-icon">JOB</span>Print queue</a>
+      <a class="nav" href="#admin"><span class="nav-icon">ADM</span>Admin</a>
       <div class="rail-footer"><span class="local-dot"></span>Running on this PC</div>
     </aside>
 
@@ -76,6 +77,14 @@
         </section>
       </section>
       <footer class="page-footer">PrinterFleet <span>·</span> Local printer monitoring</footer>
+      <section class="page-view" id="admin" hidden>
+        <div class="section-heading"><div><h2>Server controls</h2><p>Restart PrinterFleet to load local app changes, or shut down its local server.</p></div></div>
+        <section class="admin-card">
+          <div class="admin-status"><span class="local-dot"></span><div><strong>PrinterFleet server</strong><p id="admin-server-status">Running on this PC at 127.0.0.1:8765</p></div></div>
+          <div id="admin-message" class="app-message" role="status" hidden></div>
+          <div class="admin-actions"><button class="quiet-button" id="restart-server" type="button">Restart server</button><button class="admin-danger-button" id="shutdown-server" type="button">Shut down server</button></div>
+        </section>
+      </section>
     </main>
   </div>
 

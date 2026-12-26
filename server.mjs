@@ -257,6 +257,19 @@ async function cancelPrinterJob(printerId) {
     if (error.status === 401 || error.status === 403) throw new Error(`${printer.name} rejected the API key while cancelling the print.`);
     throw new Error(error.message || "OctoPrint could not cancel the print.");
   }
+  let finalSnapshot = null;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    finalSnapshot = await adapter.getStatus();
+    const finalFlags = finalSnapshot.printer.flags || [];
+    if (!finalFlags.includes("printing") && !finalFlags.includes("paused")) break;
+  }
+  const finalFlags = finalSnapshot?.printer.flags || [];
+  if (finalFlags.includes("printing") || finalFlags.includes("paused")) {
+    const error = new Error(`${printer.name} accepted the cancel request, but OctoPrint still reports the print as ${finalSnapshot.printer.state}. The queue item remains active until the printer confirms it has stopped.`);
+    error.status = 409;
+    throw error;
+  }
   const queue = await listQueue();
   const activeFile = snapshot.printer.job.file;
   const activeQueueItem = [...queue].reverse().find((item) => item.printerId === printerId && item.state === "started" && item.fileName === activeFile);
@@ -280,6 +293,29 @@ const server = createServer(async (request, response) => {
   try {
     if (["POST", "DELETE"].includes(request.method) && !trustedLocalRequest(request)) {
       return sendJson(response, 403, { error: "This local action is not allowed from that origin." });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/health") {
+      return sendJson(response, 200, { running: true, version: appVersion, pid: process.pid });
+    }
+    if (request.method === "POST" && ["/api/admin/restart", "/api/admin/shutdown"].includes(url.pathname)) {
+      const restart = url.pathname.endsWith("/restart");
+      sendJson(response, 202, { stopping: true, restarting: restart });
+      setTimeout(() => {
+        server.close(() => {
+          if (restart) {
+            const replacement = spawn(process.execPath, [path.join(root, "server.mjs")], {
+              cwd: root,
+              detached: true,
+              stdio: "ignore",
+              windowsHide: true,
+            });
+            replacement.unref();
+          }
+          process.exit(0);
+        });
+      }, 350);
+      return;
     }
 
     if (request.method === "GET" && url.pathname === "/api/printers") {

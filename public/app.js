@@ -466,15 +466,20 @@ function renderUpdates(info) {
 
 async function checkUpdates() {
   const button = byId("check-updates");
+  const originalText = button.textContent;
   button.disabled = true;
+  button.textContent = "Checking...";
   byId("update-message").textContent = "Checking GitHub Releases…";
   try {
-    const response = await fetch("/api/updates/check", { method: "POST" });
+    const response = await fetch("/api/updates/check", { method: "POST", cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub release check failed (HTTP ${response.status}).`);
     const info = await response.json();
     renderUpdates(info);
-  } catch {
+  } catch (error) {
     renderUpdates({ state: "error" });
+    byId("update-message").textContent = error.message || "Could not check GitHub right now. Try again when online.";
   } finally {
+    button.textContent = originalText;
     button.disabled = false;
   }
 }
@@ -533,6 +538,56 @@ byId("folder-up").addEventListener("click", () => {
   void loadFileBrowser();
 });
 byId("create-folder").addEventListener("click", createBrowserFolder);
+
+async function restartLocalServer() {
+  if (!window.confirm("Restart the PrinterFleet server now? The app will reconnect automatically.")) return;
+  const button = byId("restart-server");
+  const message = byId("admin-message");
+  button.disabled = true;
+  message.hidden = false;
+  message.classList.remove("error");
+  message.textContent = "Restarting PrinterFleet and waiting for it to come back online...";
+  try {
+    const before = await apiJson("/api/health", { cache: "no-store" });
+    await apiJson("/api/admin/restart", { method: "POST" });
+    for (let attempt = 0; attempt < 45; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      try {
+        const after = await apiJson("/api/health", { cache: "no-store" });
+        if (after.pid !== before.pid) {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // The original process is expected to be offline during the restart.
+      }
+    }
+    throw new Error("PrinterFleet did not come back online. Start it again from the Windows Start menu.");
+  } catch (error) {
+    message.classList.add("error");
+    message.textContent = error.message;
+    button.disabled = false;
+  }
+}
+
+async function shutdownLocalServer() {
+  if (!window.confirm("Shut down the PrinterFleet server? The app will stop working until you start it again from the Windows Start menu.")) return;
+  const message = byId("admin-message");
+  message.hidden = false;
+  message.classList.remove("error");
+  message.textContent = "Shutting down PrinterFleet... Start it again from the Windows Start menu when you need it.";
+  byId("restart-server").disabled = true;
+  byId("shutdown-server").disabled = true;
+  try {
+    await apiJson("/api/admin/shutdown", { method: "POST" });
+  } catch {
+    // The server closing the request is expected after accepting shutdown.
+  }
+}
+
+byId("restart-server").addEventListener("click", () => void restartLocalServer());
+byId("shutdown-server").addEventListener("click", () => void shutdownLocalServer());
+
 document.querySelectorAll(".rail a.nav").forEach((link) => {
   link.addEventListener("click", (event) => {
     const target = document.getElementById(link.hash.slice(1));
@@ -542,7 +597,7 @@ document.querySelectorAll(".rail a.nav").forEach((link) => {
       page.hidden = page !== target;
       page.classList.toggle("active", page === target);
     });
-    const titles = { printers: "Printer overview", library: "File library", queue: "Print queue" };
+    const titles = { printers: "Printer overview", library: "File library", queue: "Print queue", admin: "Admin" };
     byId("page-title").textContent = titles[target.id] || "PrinterFleet";
     history.replaceState(null, "", link.hash);
     document.querySelectorAll(".rail a.nav").forEach((item) => item.classList.toggle("active", item === link));
@@ -551,6 +606,9 @@ document.querySelectorAll(".rail a.nav").forEach((link) => {
     if (target.id === "printers") void loadPrinters();
   });
 });
+
+const initialRoute = document.querySelector(`.rail a.nav[href="${window.location.hash}"]`);
+if (initialRoute) initialRoute.click();
 
 loadPrinters().then((count) => {
   void loadLibrary();
