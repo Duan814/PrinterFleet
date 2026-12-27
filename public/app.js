@@ -131,6 +131,67 @@ function createPrinterCard(printer) {
   return card;
 }
 
+function renderDashboard(printers, warning = null) {
+  const counts = { printing: 0, idle: 0, offline: 0 };
+  const cards = printers.map((printer) => {
+    const flags = printer.flags || [];
+    const status = printer.error || printer.state === "Unavailable" || printer.state === "Authentication failed"
+      ? "offline"
+      : flags.includes("printing")
+        ? "printing"
+        : flags.includes("paused")
+          ? "paused"
+          : "idle";
+    if (status === "paused") counts.printing += 1;
+    else counts[status] += 1;
+
+    const card = node("article", `dashboard-card dashboard-${status}`);
+    const head = node("div", "dashboard-card-head");
+    head.append(node("h3", "dashboard-printer-name", printer.name));
+    const statusText = status === "printing" ? "Printing" : status === "paused" ? "Paused" : status === "offline" ? "Offline" : "Idle";
+    head.append(node("span", `dashboard-status ${status}`, statusText));
+    card.append(head);
+
+    if (status === "printing" || status === "paused") {
+      const job = printer.job || {};
+      card.append(node("div", "dashboard-file", job.file || "Print in progress"));
+      const progress = Number.isFinite(job.completion) ? Math.max(0, Math.min(100, job.completion)) : null;
+      const details = node("div", "dashboard-progress-label");
+      details.append(node("span", "", "Remaining"));
+      details.append(node("strong", "", progress == null ? "Unavailable" : `${Math.round(100 - progress)}%`));
+      card.append(details);
+      const track = node("div", "dashboard-progress");
+      const fill = node("span");
+      if (progress != null) fill.style.width = `${progress}%`;
+      track.append(fill);
+      card.append(track);
+    } else if (status === "offline") {
+      card.append(node("div", "dashboard-file", "Printer is offline or unreachable"));
+    } else {
+      card.append(node("div", "dashboard-file", "No active print job"));
+    }
+    return card;
+  });
+
+  byId("dashboard-summary").replaceChildren(
+    ...[
+      ["PRINTING", counts.printing],
+      ["IDLE", counts.idle],
+      ["OFFLINE", counts.offline],
+    ].map(([label, value]) => {
+      const item = node("div", "dashboard-count");
+      item.append(node("span", "", label), node("strong", "", String(value)));
+      return item;
+    }),
+  );
+  const list = byId("dashboard-list");
+  if (!cards.length) {
+    list.replaceChildren(node("div", "list-empty", warning || "No printers configured yet. Add a printer to see its status here."));
+  } else {
+    list.replaceChildren(...cards);
+  }
+}
+
 async function loadPrinters() {
   try {
     const response = await fetch("/api/printers", { cache: "no-store" });
@@ -138,6 +199,7 @@ async function loadPrinters() {
     if (!response.ok) throw new Error(data.error || "Printer list could not be loaded.");
     const list = byId("printer-list");
     list.replaceChildren(...(data.printers || []).map(createPrinterCard));
+    renderDashboard(data.printers || [], data.warning);
     printerCount = (data.printers || []).length;
     configuredPrinters = (data.printers || []).map(({ id, name }) => ({ id, name }));
     byId("empty-state").hidden = printerCount > 0;
@@ -147,6 +209,7 @@ async function loadPrinters() {
     return printerCount;
   } catch {
     setAppMessage("PrinterFleet could not load its saved printer list.", true);
+    byId("dashboard-list").replaceChildren(node("div", "list-empty", "Printer statuses could not be loaded."));
     return printerCount;
   }
 }
@@ -597,13 +660,14 @@ document.querySelectorAll(".rail a.nav").forEach((link) => {
       page.hidden = page !== target;
       page.classList.toggle("active", page === target);
     });
-    const titles = { printers: "Printer overview", library: "File library", queue: "Print queue", admin: "Admin" };
+    const titles = { dashboard: "Dashboard", printers: "Printer overview", library: "File library", queue: "Print queue", admin: "Admin" };
     byId("page-title").textContent = titles[target.id] || "PrinterFleet";
     history.replaceState(null, "", link.hash);
     document.querySelectorAll(".rail a.nav").forEach((item) => item.classList.toggle("active", item === link));
     if (target.id === "library") void loadLibrary();
     if (target.id === "queue") void loadQueue();
     if (target.id === "printers") void loadPrinters();
+    if (target.id === "dashboard") void loadPrinters();
   });
 });
 

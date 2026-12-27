@@ -99,6 +99,8 @@ Build a local-first app for monitoring and controlling multiple 3D printers thro
 
 **v0.4.3:** Added a Desktop shortcut during installation and updates, and improved spacing for navigation icons.
 
+**v0.4.4:** Added a live dashboard for all configured printers, including idle/offline/printing state, active G-code filename, and remaining print percentage. Added the requested author credit in the bottom-right corner.
+
 **Implemented in v0.4.0:** File library is a separate in-app browser with user-configured STL/G-code roots, folder creation, file copy/move, and double-click G-code queueing. Existing uploaded library files are copied into the selected roots during initial setup.
 
 **v0.4.1:** Added recursive name/path search within the selected file-library root, with matching paths shown in results.

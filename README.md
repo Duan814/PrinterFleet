@@ -22,7 +22,7 @@ The app binds to `127.0.0.1` and opens at `http://127.0.0.1:8765`. It checks Git
 ## Current scope
 
 - First-run setup and adding/removing multiple OctoPrint printers.
-- Printer state, nozzle and bed temperatures, active job progress, and confirmed cancellation of an active or paused print.
+- A dashboard for every printer with idle, offline, and printing states, current G-code file, and remaining print percentage; printer cards also show nozzle and bed temperatures and print controls.
 - Separate, user-configured Windows folders for STL models and G-code, browsed inside PrinterFleet.
 - File management for creating folders, copying or moving supported files, and searching recursively within each configured folder.
 - Double-click a G-code file in the browser to add it to the queue for the selected printer. STL models must be sliced in an external slicer first.
